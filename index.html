@@ -1041,7 +1041,7 @@ function render() {
     const isActive = combatants.indexOf(c) === turnIndex;
     const pct = c.maxHp > 0 ? Math.max(0, c.hp / c.maxHp) : 0;
     const tempPct = c.maxHp > 0 ? Math.min(0.4, (c.tempHp||0) / c.maxHp) : 0;
-    const unconscious = c.hp <= 0;
+    const unconscious = c.hp !== null && c.hp <= 0;
     const pendingDeath = c.deathSaves && c.deathSaves.fails >= 3 && !c.slain;
     const dead = !!c.slain;
     const stable = c.deathSaves && c.deathSaves.successes >= 3;
@@ -1126,7 +1126,7 @@ function render() {
               <div class="hp-fill ${hpClass(pct)}" style="width:${Math.round(pct*100)}%"></div>
               ${c.tempHp > 0 ? `<div class="temp-fill" style="width:${Math.round(tempPct*100)}%"></div>` : ''}
             </div>
-            <span class="hp-label">${c.hp} / ${c.maxHp}${c.tempHp > 0 ? ` <span class="temp">+${c.tempHp}</span>` : ''}</span>
+            <span class="hp-label">${c.hp ?? '—'} / ${c.maxHp ?? '—'}${c.tempHp > 0 ? ` <span class="temp">+${c.tempHp}</span>` : ''}</span>
           </div>
           <div class="hp-btns">
             <button class="mini-btn dmg${hpEditTarget && hpEditTarget.id === c.id && hpEditTarget.mode === 'dmg' ? ' active-edit' : ''}" onclick="toggleHpEdit('${c.id}','dmg')">Damage</button>
@@ -1524,13 +1524,13 @@ function addCombatant(keepOpen) {
   const ac = parseInt(document.getElementById('new-ac').value);
   const hp = parseInt(document.getElementById('new-hp').value);
   const type = document.getElementById('new-type').value;
-  if (!name || isNaN(init) || isNaN(hp)) {
-    alert('Please fill in name, initiative, and HP (at minimum).');
+  if (!name || isNaN(init) || (type !== 'pc' && (isNaN(hp) || isNaN(ac)))) {
+    alert('Please fill in name, initiative, and HP (HP and AC are optional for PCs).');
     return;
   }
   combatants.push({
     id: uid(), name, initiative: init, ac: isNaN(ac) ? null : ac,
-    hp, maxHp: hp, tempHp: 0, type, conditions: [],
+    hp: isNaN(hp) ? null : hp, maxHp: isNaN(hp) ? null : hp, tempHp: 0, type, conditions: [],
     concentration: null, deathSaves: {successes: 0, fails: 0}
   });
   if (turnHistory.length === 0) {
