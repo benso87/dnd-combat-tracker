@@ -335,13 +335,18 @@
     gap: 14px;
     align-items: start;
   }
+  .card-grid > .stat-box.ac { grid-column: 2; }
+  .card-grid > .info { grid-column: 3; }
+  .card-grid > .remove,
+  .card-grid > .remove-confirm { grid-column: 4; justify-self: end; }
   @media (max-width: 600px) {
     .card-grid {
       grid-template-columns: auto auto 1fr;
       gap: 10px;
     }
-    .card .remove { grid-column: 3; justify-self: end; }
-    .card .info { grid-column: 1 / -1; margin-top: 8px; }
+    .card-grid > .info { grid-column: 1 / -1; margin-top: 8px; }
+    .card-grid > .remove,
+    .card-grid > .remove-confirm { grid-column: 3; justify-self: end; }
   }
 
   .stat-box {
@@ -837,6 +842,94 @@
     font-style: italic;
   }
   .clear-link:hover { color: var(--crimson-bright); }
+
+  /* ─── Top-right action bar ─── */
+  .masthead-right {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+  }
+  .top-actions {
+    display: flex;
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+  .btn-danger {
+    color: var(--crimson-bright);
+    border-color: var(--crimson);
+  }
+  .btn-danger:hover {
+    color: #fff;
+    background: linear-gradient(180deg, #8a1e1e 0%, #6e1616 100%);
+    border-color: var(--crimson-bright);
+  }
+
+  /* ─── Confirmation modal ─── */
+  .modal-overlay {
+    position: fixed;
+    inset: 0;
+    background: rgba(0, 0, 0, 0.72);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    z-index: 200;
+    padding: 20px;
+    animation: fade-in 0.15s ease-out;
+  }
+  @keyframes fade-in { from { opacity: 0; } to { opacity: 1; } }
+
+  .modal {
+    background: var(--bg-raised);
+    border: 1px solid var(--border-strong);
+    padding: 22px 24px;
+    max-width: 440px;
+    width: 100%;
+    box-shadow: var(--shadow-deep);
+    position: relative;
+  }
+  .modal::before {
+    content: '';
+    position: absolute;
+    top: -1px; left: 20px; right: 20px;
+    height: 1px;
+    background: linear-gradient(90deg, transparent, var(--gold) 50%, transparent);
+    opacity: 0.5;
+  }
+  .modal-title {
+    font-family: 'Cinzel', serif;
+    font-size: 14px;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.18em;
+    color: var(--gold);
+    margin-bottom: 12px;
+    padding-bottom: 10px;
+    border-bottom: 1px solid var(--border);
+  }
+  .modal-message {
+    color: var(--ink-dim);
+    font-size: 15px;
+    margin-bottom: 20px;
+    line-height: 1.5;
+  }
+  .modal-btns {
+    display: flex;
+    gap: 8px;
+    justify-content: flex-end;
+    flex-wrap: wrap;
+  }
+  .modal .btn-confirm {
+    background: linear-gradient(180deg, #8a1e1e 0%, #6e1616 100%);
+    color: var(--ink);
+    border-color: var(--crimson);
+    font-weight: 600;
+  }
+  .modal .btn-confirm:hover {
+    background: linear-gradient(180deg, #a62626 0%, #8a1e1e 100%);
+    color: #fff;
+  }
 </style>
 </head>
 <body>
@@ -850,11 +943,17 @@
         <p>Initiative & battle for D&amp;D 5.5e</p>
       </div>
     </div>
-    <div class="round-panel">
-      <div>
-        <div class="lbl">Round</div>
-        <div class="val" id="round-val">1</div>
-        <div class="elapsed" id="elapsed-val">Combat hasn't started</div>
+    <div class="masthead-right">
+      <div class="top-actions">
+        <button class="btn btn-danger" onclick="requestRestart()">Restart</button>
+        <button class="btn btn-danger" onclick="requestClearAll()">Clear All</button>
+      </div>
+      <div class="round-panel">
+        <div>
+          <div class="lbl">Round</div>
+          <div class="val" id="round-val">1</div>
+          <div class="elapsed" id="elapsed-val">Combat hasn't started</div>
+        </div>
       </div>
     </div>
   </header>
@@ -919,11 +1018,15 @@ STR 8 (-1)  DEX 14 (+2)  CON 10 (+0)
 
   <div class="footer" id="footer-area">
     <p id="footer-idle">Saved locally on this device — <button class="clear-link" onclick="requestClearAll()">clear all combat data</button></p>
-    <div id="footer-confirm" style="display:none;">
-      <p style="color: var(--crimson-bright); margin-bottom: 10px;">Clear all combatants and reset the round counter? This cannot be undone.</p>
-      <div style="display: flex; gap: 8px; justify-content: center;">
-        <button class="btn" style="border-color: var(--crimson); color: var(--crimson-bright);" onclick="clearAll()">Yes, clear everything</button>
-        <button class="btn" onclick="cancelClearAll()">Cancel</button>
+  </div>
+
+  <div class="modal-overlay" id="confirm-modal" style="display:none;" onclick="if(event.target===this)closeConfirm()">
+    <div class="modal" role="dialog" aria-modal="true" aria-labelledby="confirm-title">
+      <div class="modal-title" id="confirm-title">Confirm</div>
+      <p class="modal-message" id="confirm-message">Are you sure?</p>
+      <div class="modal-btns">
+        <button class="btn" onclick="closeConfirm()">Cancel</button>
+        <button class="btn btn-confirm" id="confirm-yes" onclick="executeConfirm()">Confirm</button>
       </div>
     </div>
   </div>
@@ -949,7 +1052,7 @@ let condTarget = null;
 let hpEditTarget = null; // {id, mode: 'dmg'|'heal'|'temp'}
 let textEditTarget = null; // {id, field}
 let pendingRemove = null; // id of combatant pending X-confirmation
-let pendingClearAll = false;
+let pendingConfirm = null; // callback for active confirmation modal
 let hideDowned = false;
 let turnHistory = [];
 
@@ -1010,12 +1113,8 @@ function render() {
   const empty = document.getElementById('empty');
   const fabDock = document.getElementById('fab-dock');
   const fabPrev = document.getElementById('fab-prev');
-  const footerIdle = document.getElementById('footer-idle');
-  const footerConfirm = document.getElementById('footer-confirm');
   const elapsedEl = document.getElementById('elapsed-val');
   const hideBtn = document.getElementById('hide-downed-btn');
-  if (footerIdle) footerIdle.style.display = pendingClearAll ? 'none' : 'block';
-  if (footerConfirm) footerConfirm.style.display = pendingClearAll ? 'block' : 'none';
   if (elapsedEl) elapsedEl.textContent = formatElapsed(elapsedSeconds);
 
   // Update toggle button state and hidden-count label
@@ -1668,14 +1767,86 @@ function importStatBlock() {
   render();
 }
 
-function requestClearAll() {
-  pendingClearAll = true;
+function showConfirm(title, message, confirmLabel, onConfirm) {
+  pendingConfirm = onConfirm;
+  document.getElementById('confirm-title').textContent = title;
+  document.getElementById('confirm-message').textContent = message;
+  document.getElementById('confirm-yes').textContent = confirmLabel;
+  document.getElementById('confirm-modal').style.display = 'flex';
+}
+
+function closeConfirm() {
+  pendingConfirm = null;
+  document.getElementById('confirm-modal').style.display = 'none';
+}
+
+function executeConfirm() {
+  const fn = pendingConfirm;
+  closeConfirm();
+  if (fn) fn();
+}
+
+function requestRestart() {
+  if (combatants.length === 0) {
+    showConfirm(
+      'Nothing to restart',
+      'There are no combatants in the encounter yet.',
+      'OK',
+      () => {}
+    );
+    return;
+  }
+  showConfirm(
+    'Restart combat?',
+    'This restores HP for every combatant, clears conditions, concentration, and death saves, revives the slain, and resets the round counter. Combatants themselves are kept.',
+    'Yes, restart',
+    restartCombat
+  );
+}
+
+function restartCombat() {
+  combatants.forEach(c => {
+    if (c.maxHp != null) c.hp = c.maxHp;
+    c.tempHp = 0;
+    c.conditions = [];
+    c.concentration = null;
+    c.pendingConcentrationCheck = null;
+    c.pendingLethalAmt = null;
+    c.deathSaves = {successes: 0, fails: 0};
+    c.slain = false;
+  });
+  round = 1;
+  elapsedSeconds = 0;
+  turnHistory = [];
+  condTarget = null;
+  hpEditTarget = null;
+  textEditTarget = null;
+  pendingRemove = null;
+  if (combatants.length > 0) {
+    const sorted = [...combatants].sort((a,b) => b.initiative - a.initiative || (a.name||'').localeCompare(b.name||''));
+    turnIndex = combatants.indexOf(sorted[0]);
+  } else {
+    turnIndex = 0;
+  }
   render();
 }
 
-function cancelClearAll() {
-  pendingClearAll = false;
-  render();
+function requestClearAll() {
+  if (combatants.length === 0) {
+    showConfirm(
+      'Nothing to clear',
+      'There are no combatants in the encounter yet.',
+      'OK',
+      () => {}
+    );
+    return;
+  }
+  showConfirm(
+    'Clear all combatants?',
+    'This removes every combatant and resets the round counter. This cannot be undone.',
+    'Yes, clear everything',
+    clearAll
+  );
 }
 
 function clearAll() {
@@ -1688,7 +1859,6 @@ function clearAll() {
   hpEditTarget = null;
   textEditTarget = null;
   pendingRemove = null;
-  pendingClearAll = false;
   render();
 }
 
